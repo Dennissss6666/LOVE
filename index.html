@@ -1,0 +1,991 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <!-- 视口设置：适配移动端，禁止缩放 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>我们的恋爱纪念册</title>
+    <!-- 引入Tailwind CSS用于快速样式开发 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入马善政手写字体 -->
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 基础字体大小设置 */
+        html { font-size: 30px; }
+        
+        /* 页面主体样式：黑色背景，楷体字体，隐藏溢出内容 */
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: "KaiTi", "楷体", serif; }
+        
+        /* 3D画布容器：全屏固定定位，作为底层背景 */
+        #canvas-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+
+        /* UI层：悬浮在3D画布上方，默认不响应鼠标事件 */
+        .ui-layer { position: fixed; z-index: 10; pointer-events: none; width: 100%; height: 100%; }
+        /* 恢复鼠标事件响应的类 */
+        .pointer-events-auto { pointer-events: auto; }
+        /* 手写字体类 */
+        .hand-font { font-family: 'Ma Shan Zheng', cursive; }
+
+        /* 右侧侧边栏：垂直排列的控制按钮组 */
+        .right-sidebar {
+            position: fixed; right: 30px; top: 50%; transform: translateY(-50%);
+            display: flex; flex-direction: column; gap: 40px; 
+            pointer-events: auto; z-index: 50; /* 确保按钮可点击 */
+        }
+
+        /* 控制按钮样式：圆角半透明背景，悬停效果 */
+        .control-btn {
+            width: 160px; height: 160px; 
+            background: rgba(255, 255, 255, 0.15); /* 半透明白色背景 */
+            backdrop-filter: blur(10px); /* 毛玻璃效果 */
+            border: 3px solid rgba(255, 255, 255, 0.3); /* 浅色边框 */
+            border-radius: 25px; /* 圆角 */
+            color: white;
+            font-size: 50px; 
+            display: flex; align-items: center; justify-content: center; /* 居中对齐 */
+            cursor: pointer; /* 鼠标指针样式 */
+            transition: all 0.2s; /* 过渡动画 */
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5); /* 阴影效果 */
+            position: relative; /* 为子元素定位做准备 */
+        }
+
+        /* 按钮悬停效果：粉色背景，放大，发光边框 */
+        .control-btn:hover {
+            background: rgba(255, 105, 180, 0.7); /* 粉色背景 */
+            transform: scale(1.1); /* 放大10% */
+            border-color: white; /* 白色边框 */
+            box-shadow: 0 0 30px rgba(255, 105, 180, 0.8); /* 粉色发光效果 */
+        }
+        
+        /* 按钮点击效果：轻微缩小 */
+        .control-btn:active { transform: scale(0.95); }
+
+        /* 按钮标签：悬停时显示的文字提示 */
+        .btn-label {
+            position: absolute; right: 130px; /* 位于按钮右侧 */
+            background: rgba(0,0,0,0.8); padding: 8px 15px; border-radius: 8px;
+            color: white; font-size: 20px; font-weight: bold; opacity: 0; /* 默认隐藏 */
+            transition: opacity 0.3s; /* 淡入淡出效果 */
+            pointer-events: none; white-space: nowrap; font-family: "KaiTi";
+        }
+        /* 悬停时显示标签 */
+        .control-btn:hover .btn-label { opacity: 1; }
+
+        /* 信件弹窗：默认隐藏，全屏覆盖 */
+        .letter-modal {
+            position: fixed; inset: 0; z-index: 100; /* 全屏覆盖 */
+            display: flex; align-items: center; justify-content: center; /* 居中显示 */
+            background: rgba(0, 0, 0, 0.92); /* 深色半透明背景 */
+            backdrop-filter: blur(15px); /* 毛玻璃效果 */
+            opacity: 0; pointer-events: none; /* 默认不可见且不可点击 */
+            transition: opacity 0.5s ease; /* 淡入淡出动画 */
+        }
+        /* 激活状态：显示弹窗 */
+        .letter-modal.active { opacity: 1; pointer-events: auto; }
+
+        .gift-modal {
+            position: fixed; inset: 0; z-index: 110;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(0, 0, 0, 0.6);
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        .gift-modal.active { opacity: 1; pointer-events: auto; }
+        .gift-card {
+            width: 640px; max-width: 90vw;
+            background: rgba(255,255,255,0.95);
+            border-radius: 24px;
+            padding: 80px 72px 64px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+        }
+        .gift-heart {
+            font-size: 120px; color: #ff5a8a; margin-bottom: 10px;
+            text-shadow: 0 6px 18px rgba(255,90,138,0.35);
+        }
+        .gift-title {
+            font-size: 80px; color: #2c2c2c; font-weight: 700;
+            margin-bottom: 26px;
+        }
+        .gift-actions {
+            display: flex; justify-content: center; gap: 20px;
+        }
+        .gift-btn {
+            padding: 14px 28px; font-size: 28px; border-radius: 14px;
+            border: none; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .gift-btn:hover { transform: translateY(-2px); }
+        .gift-accept {
+            background: #ff5a8a; color: #fff; box-shadow: 0 10px 24px rgba(255,90,138,0.35);
+        }
+        .gift-decline {
+            background: #e6e6e6; color: #333;
+        }
+
+        .blessing-overlay {
+            position: fixed; inset: 0; z-index: 120;
+            pointer-events: none; opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .blessing-overlay.active { opacity: 1; }
+        .blessing-item {
+            position: absolute;
+            display: inline-block;
+            max-width: 1000px;
+            padding: 22px 30px;
+            border-radius: 18px;
+            font-size: 80px;
+            line-height: 1.2;
+            color: rgba(255,255,255,0.98);
+            background: rgba(255, 90, 138, 0.85);
+            text-shadow: 0 2px 6px rgba(0,0,0,0.25);
+            box-shadow: 0 18px 36px rgba(0,0,0,0.35);
+            animation-name: float-blessing;
+            animation-iteration-count: infinite;
+            animation-timing-function: ease-in-out;
+            animation-direction: alternate;
+            white-space: nowrap;
+        }
+        @keyframes float-blessing {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(var(--dx), var(--dy), 0); }
+        }
+
+        /* 信件容器：照片+文字内容的组合容器 */
+        .letter-container {
+            display: flex; 
+            width: auto;       
+            height: 50vh;      /* 高度为视口的50% */
+            max-width: 3300px; /* 最大宽度限制 */
+            background: transparent;
+            transform: scale(0.9); transition: transform 0.5s; /* 缩放动画 */
+            box-shadow: 0 30px 60px rgba(0,0,0,0.8); /* 深色阴影 */
+            margin: auto;
+        }
+        /* 激活时恢复正常大小 */
+        .letter-modal.active .letter-container { transform: scale(1); }
+
+        /* 信件照片区域 */
+        .letter-photo {
+            flex: 1.5; /* 宽度比例1.5 */
+            background-size: cover; /* 背景图片覆盖 */
+            background-position: center; /* 背景图片居中 */
+            border-radius: 16px 0 0 16px; /* 左侧圆角 */
+            border: 1px solid rgba(255,255,255,0.1); /* 浅色边框 */
+            aspect-ratio: 4 / 3; /* 固定宽高比 */
+            z-index: 2;
+        }
+
+        /* 信纸区域：模拟手写纸张效果 */
+        .letter-paper {
+            flex: 1; /* 宽度比例1 */
+            background-color: #fdfbf7; /* 米白色背景 */
+            /* 横线纹理：模拟信纸效果 */
+            background-image: linear-gradient(rgba(0,0,0,0.06) 1px, transparent 1px);
+            background-size: 100% 100px; /* 横线间距100px */
+            padding: 40px 40px; /* 内边距 */
+            border-radius: 0 16px 16px 0; /* 右侧圆角 */
+            color: #2c2c2c; /* 深灰色文字 */
+            overflow-y: auto; /* 内容溢出时可滚动 */
+            position: relative; /* 为关闭按钮定位 */
+        }
+
+        /* 信件内容文字样式 */
+        .letter-content-style {
+            font-family: "KaiTi", "楷体", "STKaiti", serif; 
+            font-size: 60px;       /* 大号字体 */
+            line-height: 100px;    /* 行高 */
+            letter-spacing: 5px;   /* 字间距 */
+            font-weight: 600;      /* 字体粗细 */
+            margin-top: 10px;      /* 上边距 */
+        }
+
+        /* 信件标题样式 */
+        .letter-title-style {
+            font-family: "KaiTi", "楷体", serif;
+            font-size: 50px;
+            font-weight: bold;
+            color: #c2185b; /* 玫红色 */
+            margin-bottom: 20px; /* 下边距 */
+            border-bottom: 5px solid #c2185b; /* 底部边框 */
+            display: inline-block;
+            padding-bottom: 10px; /* 底部内边距 */
+        }
+
+        /* 开始页面遮罩：初始显示，点击后消失 */
+        #start-overlay {
+            position: fixed; inset: 0; z-index: 10000; /* 最高层级 */
+            background: #000; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; /* 居中显示 */
+            cursor: pointer; transition: opacity 0.8s; /* 淡出动画 */
+        }
+    </style>
+    
+    <!-- ES模块导入映射：简化Three.js模块导入 -->
+    <script type="importmap">
+        { "imports": { 
+            "three": "https://unpkg.com/three@0.158.0/build/three.module.js", 
+            "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/" 
+        } }
+    </script>
+</head>
+<body>
+    <!-- 背景音乐元素：循环播放 -->
+    <audio id="bgm" loop>
+        <source src="https://music.163.com/song/media/outer/url?id=2624625449.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- 初始遮罩层：点击进入主界面 -->
+    <div id="start-overlay">
+        <h1 class="hand-font text-9xl text-pink-400 mb-8 animate-pulse text-shadow-lg">我们的恋爱纪念册</h1>
+        <p class="text-white/60 text-3xl font-serif tracking-[10px]">宝贝，点击这里开始吧！</p>
+    </div>
+
+    <!-- 3D场景容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- UI层：显示标题和天数 -->
+    <div class="ui-layer p-10">
+        <header>
+            <h1 class="text-9xl font-bold hand-font text-pink-300 drop-shadow-xl" id="couple-title">小狗 & 小猪</h1>
+            <p class="text-4xl mt-6 text-white/80 font-serif">Day <span id="day-counter" class="text-yellow-400">0</span></p>
+        </header>
+    </div>
+
+    <!-- 右侧控制按钮栏 -->
+    <div class="right-sidebar">
+        <div class="control-btn" id="btn-prev">‹<span class="btn-label">上一张</span></div>
+        <div class="control-btn" id="btn-open">✉<span class="btn-label">打开信件</span></div>
+        <div class="control-btn" id="btn-next">›<span class="btn-label">下一张</span></div>
+        <div class="control-btn" id="btn-autoplay">▶<span class="btn-label">自动播放</span></div>
+    </div>
+
+    <!-- 信件弹窗 -->
+    <div id="letter-modal" class="letter-modal">
+        <div class="letter-container">
+            <div id="modal-photo" class="letter-photo"></div>
+            <div class="letter-paper">
+                <!-- 关闭按钮 -->
+                <button id="btn-close-letter" class="absolute top-6 right-8 text-6xl text-gray-400 hover:text-red-600 transition-colors pointer-events-auto">×</button>
+                <div class="letter-title-style" id="letter-title">标题</div>
+                <div class="letter-content-style" id="letter-body">内容</div>
+                <div class="mt-20 text-right">
+                    <p class="text-3xl text-gray-600 font-serif" style="font-family: 'KaiTi', '楷体';">— <span id="letter-date">日期</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="gift-modal" class="gift-modal">
+        <div class="gift-card">
+            <div class="gift-heart">❤</div>
+            <div class="gift-title">宝贝，有一份小礼物给你</div>
+            <div class="gift-actions">
+                <button id="btn-gift-accept" class="gift-btn gift-accept">接受</button>
+                <button id="btn-gift-decline" class="gift-btn gift-decline">不接受</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="blessing-overlay" class="blessing-overlay"></div>
+
+    <!-- 主要JavaScript代码：3D场景和交互逻辑 -->
+    <script type="module">
+        // 导入Three.js核心模块
+        import * as THREE from 'three';
+        // 导入后处理效果相关模块
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        // 导入GSAP动画库
+        import gsap from 'https://cdn.skypack.dev/gsap';
+
+        // 配置常量
+        const CONFIG = {
+            startDate: "2024-09-10", // 恋爱开始日期
+            spacing: 18,             // 3D时间轴中每个卡片的间距
+            timelineCount: 0        // 纪念事件总数（动态计算）
+        };
+
+        // 纪念事件数据：包含每个纪念日的详细信息
+        const MEMORIES = [
+            {
+                id: 0,
+                day: 1,
+                date: "第1天",
+                title: "第1天",
+                content: "宝宝，那天，我们确定了关系。<br>当时，我摘下眼镜，就想让你主动亲我哈哈哈，现在想来，倒是有些明显啦。<br>要是回到那天，我一定要先亲你一口。",
+                color: "hsl(340, 70%, 65%)",
+                image: "./1.jpg"
+            },
+            {
+                id: 1,
+                day: 30,
+                date: "第30天",
+                title: "第30天",
+                content: "宝宝，那天，我们定了戒指，过了第一个纪念日。<br>可惜，现在那个戒指被某个小笨猪搞丢了。<br>哼！<br>下学期，一定要再做一个新的，要是再丢，我就打你屁屁。",
+                color: "hsl(355, 70%, 65%)",
+                image: "./30.jpg"
+            },
+            {
+                id: 2,
+                day: 37,
+                date: "第37天",
+                title: "第37天",
+                content: "宝宝，那天，我们好像第一次吵架。<br>摸摸头，以后永远不吵架，好不好",
+                color: "hsl(370, 70%, 65%)",
+                image: "./37.jpg"
+            },
+            {
+                id: 3,
+                day: 47,
+                date: "第47天",
+                title: "第47天",
+                content: "宝宝，那天，我们第一次爱爱。<br>我们以后还会dodo一万次！",
+                color: "hsl(385, 70%, 65%)",
+                image: "./47.jpg"
+            },
+            {
+                id: 4,
+                day: 52,
+                date: "第52天",
+                title: "第52天",
+                content: "宝宝，那天，我们一起去了南京大学。<br>等我们上研究生了，宝宝每周都要去东南大学、我每周都去南航。<br>这样，咱俩还是同校的！",
+                color: "hsl(400, 70%, 65%)",
+                image: "./52.jpg"
+            },
+            {
+                id: 5,
+                day: 87,
+                date: "第87天",
+                title: "第87天",
+                content: "宝宝，那天，我们一起去了马鞍山。<br>虽然距离很近，但是这也算我们去的第一个外地城市了。<br>我们以后还要去冰岛看极光，去印度尼西亚看火山，去洛杉矶看NBA。<br>去世界上最大的迪士尼，登上世界上最高的楼，我们一定会一起走遍世界！",
+                color: "hsl(415, 70%, 65%)",
+                image: "./87.jpg"
+            },
+            {
+                id: 6,
+                day: 100,
+                date: "第100天",
+                title: "第100天",
+                content: "宝宝，那天，我收到了人生中第一束花。<br>好好看呀小花花，好喜欢，好幸福~",
+                color: "hsl(430, 70%, 65%)",
+                image: "./100.jpg"
+            },
+            {
+                id: 7,
+                day: 105,
+                date: "第105天",
+                title: "第105天",
+                content: "宝宝，那天，我们一起在外面喝酒过圣诞。<br>宝宝你自己还记得当时在宿舍说的话吗哈哈哈，以后我要再把宝宝喝晕晕一次，嘿嘿",
+                color: "hsl(445, 70%, 65%)",
+                image: "./105.jpg"
+            },
+            {
+                id: 8,
+                day: 120,
+                date: "第120天",
+                title: "第120天",
+                content: "宝宝，那天，我们一起跨过了2024年。<br>我们以后，会一起跨100个年！",
+                color: "hsl(460, 70%, 65%)",
+                image: "./120.jpg"
+            },
+            {
+                id: 9,
+                day: 167,
+                date: "第167天",
+                title: "第167天",
+                content: "宝宝，咱俩太厉害啦！<br>一个省一，一个省二，咱们真般配！（颜值也是嘻嘻）",
+                color: "hsl(475, 70%, 65%)",
+                image: "./167.jpg"
+            },
+            {
+                id: 10,
+                day: 200,
+                date: "第200天",
+                title: "第200天",
+                content: "宝宝，这张照片，我感觉是你最漂亮的一张。<br>看来，宝宝的御用最佳摄影师还得是本聪明小狗吧！",
+                color: "hsl(490, 70%, 65%)",
+                image: "./200.jpg"
+            },
+            {
+                id: 11,
+                day: 206,
+                date: "第206天",
+                title: "第206天",
+                content: "宝宝，那天，我拍照把宝宝丑哭了呜呜呜。<br>但是，今时不同往日，识别三日及更改目相看！<br>我研已经进步很多了对不对",
+                color: "hsl(505, 70%, 65%)",
+                image: "./206.jpg"
+            },
+            {
+                id: 12,
+                day: 235,
+                date: "第235天",
+                title: "第235天",
+                content: "宝宝，这是我们五一在上海玩的时候，你写的。<br>我会和小笨猪永远永远在一起的！",
+                color: "hsl(520, 70%, 65%)",
+                image: "./235.jpg"
+            },
+            {
+                id: 13,
+                day: 300,
+                date: "第300天",
+                title: "第300天",
+                content: "宝宝，这段电赛的经历，我也一直忘不了。<br>咱们俩，一个硬件，一个软件，强强联手，天下无敌啦！（Dxy只是电灯泡，给我们加油滴嘿嘿）",
+                color: "hsl(535, 70%, 65%)",
+                image: "./300.jpg"
+            },
+            {
+                id: 14,
+                day: 315,
+                date: "第315天",
+                title: "第315天",
+                content: "宝宝，那天，是你的生日。<br>我们会一直给彼此过生日的对不对",
+                color: "hsl(550, 70%, 65%)",
+                image: "./315.jpg"
+            },
+            {
+                id: 15,
+                day: 334,
+                date: "第334天",
+                title: "第334天",
+                content: "宝宝，这是我暑假在家里画的小猪wxy，可不可爱，厉不厉害",
+                color: "hsl(565, 70%, 65%)",
+                image: "./334.jpg"
+            },
+            {
+                id: 16,
+                day: 353,
+                date: "第353天",
+                title: "第353天",
+                content: "宝宝，这是我们一起过的第一个七夕。<br>宝宝这个黑色的吊带裙好好看，想摸摸~~",
+                color: "hsl(580, 70%, 65%)",
+                image: "./353.jpg"
+            },
+            {
+                id: 17,
+                day: 365,
+                date: "第365天",
+                title: "第365天",
+                content: "宝宝，当时收到这个礼物，真的感动的哭哭了，捏牛满面！！<br>以后宝宝要多给我做小手工，我都会珍藏起来的！",
+                color: "hsl(595, 70%, 65%)",
+                image: "./365.jpg"
+            },
+            {
+                id: 18,
+                day: 430,
+                date: "第430天",
+                title: "第430天",
+                content: "宝宝，这是我们第一顿自己做的火锅。<br>相当于我们一起做的第一顿饭，以后我们有小家了，也要一起做饭饭",
+                color: "hsl(610, 70%, 65%)",
+                image: "./430.jpg"
+            },
+            {
+                id: 19,
+                day: 465,
+                date: "第465天",
+                title: "第465天",
+                content: "宝宝，那天，我们在颐和路。<br>这张照片真的挺有感觉的，我们以后也要拍一组情侣写真！",
+                color: "hsl(625, 70%, 65%)",
+                image: "./465.jpg"
+            },
+            {
+                id: 20,
+                day: 495,
+                date: "第495天",
+                title: "第495天",
+                content: "宝宝，这是你第一次做飞机。<br>我们一起飞到长春。<br>我会陪着宝宝，一起到天涯海角。",
+                color: "hsl(640, 70%, 65%)",
+                image: "./495.jpg"
+            },
+            {
+                id: 21,
+                day: 520,
+                date: "第520天",
+                title: "第520天",
+                content: "宝宝，这是我在教你下棋。<br>以后，我就是你的专职围棋老师！<br>你愿意嘛？<br>等下，还有小惊喜！",
+                color: "hsl(655, 70%, 65%)",
+                image: "./520.jpg"
+            }
+        ];
+
+        // 设置纪念事件总数
+        CONFIG.timelineCount = MEMORIES.length;
+
+        // 计算并显示从恋爱开始到现在的天数
+        document.getElementById('day-counter').innerText = Math.floor((new Date() - new Date(CONFIG.startDate)) / 86400000);
+
+        // 全局变量声明
+        let scene, camera, renderer, composer; // Three.js核心对象
+        let photoGroup = new THREE.Group();    // 存放所有纪念卡片的组
+        let currentIndex = 0;                 // 当前显示的卡片索引
+        let isLetterOpen = false;             // 信件弹窗是否打开
+        let pendingGiftPrompt = false;        // 是否需要弹出礼物提示
+        let heartsParticles, meteors = [];     // 粒子效果相关
+        let isAutoPlaying = false;             // 是否自动播放
+        let autoPlayTimer;                     // 自动播放定时器
+
+        /**
+         * 初始化3D场景
+         */
+        function init() {
+            // 创建场景
+            scene = new THREE.Scene();
+            // 添加雾效果：增强3D深度感
+            scene.fog = new THREE.FogExp2(0x050505, 0.01); 
+
+            // 创建相机：透视相机
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, 18); // 设置相机初始位置
+
+            // 创建渲染器：开启抗锯齿和透明背景
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight); // 设置渲染尺寸
+            renderer.setPixelRatio(window.devicePixelRatio); // 适配高清屏幕
+            renderer.shadowMap.enabled = true; // 启用阴影
+            // 将渲染器DOM元素添加到页面
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // 添加环境光：基础照明
+            const ambient = new THREE.AmbientLight(0xffffff, 0.3);
+            scene.add(ambient);
+            
+            // 添加聚光灯：营造重点照明效果
+            const spotLight = new THREE.SpotLight(0xffd1dc, 4); // 粉色调灯光
+            spotLight.position.set(0, 20, 20); // 灯光位置
+            spotLight.castShadow = true; // 启用阴影投射
+            camera.add(spotLight); // 将灯光附加到相机
+            scene.add(camera);
+
+            // 创建后处理效果器：实现光晕效果
+            const renderScene = new RenderPass(scene, camera);
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0.2; // 阈值
+            bloomPass.strength = 0.7;  // 强度
+            bloomPass.radius = 0.5;    // 半径
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(bloomPass);
+
+            // 创建特效元素
+            createColorfulHearts(); // 创建彩色爱心粒子
+            createCometMeteors();   // 创建流星效果
+            create3DTimeline();     // 创建3D时间轴
+
+            // 绑定交互事件
+            bindEvents();
+            // 启动动画循环
+            animate();
+        }
+
+        /**
+         * 创建彩色爱心粒子效果
+         */
+        function createColorfulHearts() {
+            // 创建画布用于绘制爱心形状
+            const canvas = document.createElement('canvas'); 
+            canvas.width=64; canvas.height=64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'white'; 
+            ctx.beginPath();
+            const k = 32; // 中心点坐标
+            // 绘制爱心路径（贝塞尔曲线）
+            ctx.moveTo(k, k-10); 
+            ctx.bezierCurveTo(k, k-13, k-2, k-20, k-12, k-20);
+            ctx.bezierCurveTo(k-27, k-20, k-27, k-2, k-27, k-2); 
+            ctx.bezierCurveTo(k-27, k-15, k-12, k+26, k, k+35);
+            ctx.bezierCurveTo(k+12, k+26, k+27, k-15, k+27, k-2); 
+            ctx.bezierCurveTo(k+27, k-2, k+27, k-20, k+12, k-20);
+            ctx.bezierCurveTo(k+2, k-20, k, k-13, k, k-10); 
+            ctx.fill(); // 填充爱心
+            const tex = new THREE.CanvasTexture(canvas); // 创建纹理
+
+            // 创建粒子几何体
+            const geo = new THREE.BufferGeometry();
+            const pos = [], colors = []; // 位置和颜色数组
+
+            // 定义颜色调色板
+            const palette = [0xff69b4, 0xff1493, 0x9400d3, 0x00bfff, 0xffd700].map(c => new THREE.Color(c));
+
+            // 生成1500个爱心粒子
+            for(let i=0; i<1500; i++) {
+                // 随机位置
+                pos.push((Math.random()-0.5)*300, (Math.random()-0.5)*150, (Math.random()-0.5)*150 - 50);
+                // 随机颜色
+                const c = palette[Math.floor(Math.random()*palette.length)];
+                colors.push(c.r, c.g, c.b);
+            }
+            // 设置几何体属性
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            
+            // 创建粒子材质：使用爱心纹理，启用顶点颜色，透明效果
+            const mat = new THREE.PointsMaterial({ 
+                size: 1.4, 
+                map: tex, 
+                vertexColors: true, 
+                transparent: true, 
+                opacity: 0.75, 
+                depthWrite: false, 
+                blending: THREE.AdditiveBlending // 加法混合：更亮的效果
+            });
+            
+            // 创建粒子系统
+            heartsParticles = new THREE.Points(geo, mat);
+            scene.add(heartsParticles);
+        }
+
+        /**
+         * 创建流星效果
+         */
+        function createCometMeteors() {
+            // 创建画布绘制流星纹理
+            const canvas = document.createElement('canvas'); 
+            canvas.width=128; canvas.height=32;
+            const ctx = canvas.getContext('2d');
+            // 创建渐变：从透明到白色
+            const g = ctx.createLinearGradient(0,0,128,0); 
+            g.addColorStop(0,'rgba(255,255,255,0)'); 
+            g.addColorStop(1,'white');
+            ctx.fillStyle = g; 
+            ctx.fillRect(0,0,128,32);
+            const tex = new THREE.CanvasTexture(canvas);
+            
+            // 创建流星几何体
+            const geo = new THREE.PlaneGeometry(10, 0.3);
+            // 创建流星材质
+            const mat = new THREE.MeshBasicMaterial({ 
+                map: tex, 
+                transparent: true, 
+                opacity: 0.7, 
+                side: THREE.DoubleSide, 
+                blending: THREE.AdditiveBlending 
+            });
+            
+            // 创建4个流星
+            for(let i=0; i<4; i++) {
+                const m = new THREE.Mesh(geo, mat);
+                resetMeteor(m); // 重置流星位置
+                scene.add(m); 
+                // 保存流星和速度
+                meteors.push({mesh:m, speed:Math.random()*0.4+0.3});
+            }
+        }
+
+        /**
+         * 重置流星位置和状态
+         * @param {THREE.Mesh} m - 流星网格对象
+         */
+        function resetMeteor(m) {
+            // 随机位置（右侧）
+            m.position.set(Math.random()*100+40, Math.random()*50+10, Math.random()*50-50);
+            // 轻微旋转
+            m.rotation.z = Math.PI/12; 
+            // 随机大小
+            m.scale.setScalar(Math.random()*0.5+0.5);
+        }
+
+        /**
+         * 创建3D时间轴：生成所有纪念卡片
+         */
+        function create3DTimeline() {
+            // 遍历所有纪念事件
+            MEMORIES.forEach((mem, index) => {
+                // 创建画布绘制卡片纹理
+                const canvas = document.createElement('canvas'); 
+                canvas.width=1000; canvas.height=1000;
+                const ctx = canvas.getContext('2d');
+                // 卡片背景色
+                ctx.fillStyle = mem.color; 
+                ctx.fillRect(0,0,1000,850);
+                // 底部黑色条
+                ctx.fillStyle = '#222'; 
+                ctx.fillRect(0,850,1000,150);
+                // 绘制天数文字
+                ctx.fillStyle = 'white'; 
+                ctx.font='bold 70px "KaiTi"'; 
+                ctx.textAlign='center'; 
+                ctx.fillText(`Day ${mem.day}`, 500, 950);
+                const tex = new THREE.CanvasTexture(canvas);
+                
+                // 创建立方体几何体
+                const geo = new THREE.BoxGeometry(8, 8, 0.4);
+                // 正面材质：使用自定义纹理
+                const matF = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 });
+                // 侧面材质：深灰色金属质感
+                const matS = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8 });
+                // 创建网格：不同面使用不同材质
+                const mesh = new THREE.Mesh(geo, [matS,matS,matS,matS,matF,matS]);
+                
+                // 设置卡片位置：按间距排列
+                mesh.position.set(index * CONFIG.spacing, 0, 0);
+                mesh.castShadow = true; // 投射阴影
+                mesh.receiveShadow = true; // 接收阴影
+                mesh.userData = { id: index }; // 存储索引信息
+                
+                // 添加到照片组
+                photoGroup.add(mesh);
+            });
+            // 将照片组添加到场景
+            scene.add(photoGroup);
+            // 更新相机位置
+            updateCameraPosition();
+        }
+
+        /**
+         * 更新相机位置：聚焦到当前选中的卡片
+         */
+        function updateCameraPosition() {
+            // 计算目标位置
+            const targetX = -currentIndex * CONFIG.spacing;
+            // 使用GSAP动画平滑移动
+            gsap.to(photoGroup.position, { x: targetX, duration: 1.2, ease: "power3.inOut" });
+
+            // 更新所有卡片的状态
+            photoGroup.children.forEach(mesh => {
+                const isCurrent = mesh.userData.id === currentIndex;
+                // 当前卡片放大，其他缩小
+                gsap.to(mesh.scale, { x: isCurrent?1.1:0.85, y: isCurrent?1.1:0.85, z: isCurrent?1.1:0.85, duration: 1 });
+                // 当前卡片不旋转，其他卡片轻微旋转
+                gsap.to(mesh.rotation, { y: isCurrent?0: (mesh.position.x > -targetX ? -0.4 : 0.4), duration: 1 });
+                // 当前卡片更亮
+                if(mesh.material[4]) gsap.to(mesh.material[4].color, { r: isCurrent?1:0.4, g: isCurrent?1:0.4, b: isCurrent?1:0.4, duration: 0.5 });
+            });
+        }
+
+        /**
+         * 绑定所有交互事件
+         */
+        function bindEvents() {
+            // 初始遮罩层点击事件：开始播放音乐，隐藏遮罩
+            document.getElementById('start-overlay').addEventListener('click', () => {
+                document.getElementById('bgm').play().catch(()=>{}); // 播放背景音乐（捕获错误避免静音策略问题）
+                document.getElementById('start-overlay').style.opacity = 0;
+                // 延迟移除元素
+                setTimeout(() => document.getElementById('start-overlay').remove(), 800);
+            });
+
+            // 窗口大小调整事件：适配响应式
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth/window.innerHeight; 
+                camera.updateProjectionMatrix(); // 更新相机投影矩阵
+                renderer.setSize(window.innerWidth,window.innerHeight); 
+                composer.setSize(window.innerWidth,window.innerHeight); // 更新后处理尺寸
+            });
+
+            // 上一张按钮
+            document.getElementById('btn-prev').addEventListener('click', () => { 
+                if(currentIndex>0) currentIndex--; 
+                updateCameraPosition(); 
+            });
+            
+            // 下一张按钮
+            document.getElementById('btn-next').addEventListener('click', () => { 
+                if(currentIndex<CONFIG.timelineCount-1) currentIndex++; 
+                updateCameraPosition(); 
+            });
+            
+            // 打开信件按钮
+            document.getElementById('btn-open').addEventListener('click', () => openLetter(currentIndex));
+            
+            // 关闭信件按钮
+            document.getElementById('btn-close-letter').addEventListener('click', () => {
+                document.getElementById('letter-modal').classList.remove('active'); 
+                isLetterOpen = false;
+                if (pendingGiftPrompt) {
+                    pendingGiftPrompt = false;
+                    openGiftModal();
+                }
+            });
+
+            // 自动播放按钮
+            const btnAuto = document.getElementById('btn-autoplay');
+            btnAuto.addEventListener('click', () => {
+                isAutoPlaying = !isAutoPlaying; // 切换状态
+                if (isAutoPlaying) {
+                    btnAuto.innerHTML = '⏹'; // 更改图标为停止
+                    btnAuto.style.background = 'rgba(255,105,180,0.8)'; // 高亮显示
+                    // 设置自动播放定时器：3秒切换一次
+                    autoPlayTimer = setInterval(() => {
+                        if (currentIndex < CONFIG.timelineCount - 1) { 
+                            currentIndex++; 
+                            updateCameraPosition(); 
+                        } else { 
+                            currentIndex = 0; // 循环播放
+                            updateCameraPosition(); 
+                        }
+                    }, 3000); 
+                } else {
+                    btnAuto.innerHTML = '▶'; // 恢复播放图标
+                    btnAuto.style.background = ''; // 恢复默认样式
+                    clearInterval(autoPlayTimer); // 清除定时器
+                }
+            });
+
+            document.getElementById('btn-gift-accept').addEventListener('click', () => {
+                closeGiftModal();
+                showBlessingOverlay();
+            });
+            document.getElementById('btn-gift-decline').addEventListener('click', () => {
+                closeGiftModal();
+            });
+        }
+
+        /**
+         * 打开信件弹窗
+         * @param {number} index - 要显示的纪念事件索引
+         */
+        function openLetter(index) {
+            isLetterOpen = true;
+            // 如果自动播放中，停止自动播放
+            if(isAutoPlaying) document.getElementById('btn-autoplay').click(); 
+            // 获取对应纪念事件数据
+            const d = MEMORIES[index];
+            // 更新弹窗内容
+            document.getElementById('letter-title').innerText = d.title;
+            document.getElementById('letter-body').innerHTML = d.content;
+            document.getElementById('letter-date').innerText = d.date;
+            
+            const photoDiv = document.getElementById('modal-photo');
+
+            // 设置照片
+            if (d.image) {
+                photoDiv.style.backgroundColor = 'transparent';
+                photoDiv.style.backgroundImage = `url(${d.image})`;
+            } else {
+                photoDiv.style.backgroundImage = 'none';
+                photoDiv.style.backgroundColor = d.color;
+            }
+            
+            // 显示弹窗
+            document.getElementById('letter-modal').classList.add('active');
+
+            if (index === MEMORIES.length - 1) {
+                pendingGiftPrompt = true;
+            }
+        }
+
+        function openGiftModal() {
+            document.getElementById('gift-modal').classList.add('active');
+        }
+
+        function closeGiftModal() {
+            document.getElementById('gift-modal').classList.remove('active');
+        }
+
+        function showBlessingOverlay() {
+            const overlay = document.getElementById('blessing-overlay');
+            overlay.innerHTML = '';
+            overlay.classList.add('active');
+
+            const phrases = [
+                "你是我唯一的心动",
+                "想把今天的风都送给你",
+                "每一秒都想靠近你",
+                "把你写进我的未来",
+                "你是我的小幸运",
+                "想牵你走过每个季节",
+                "你的笑让我心动",
+                "今晚的月亮都不及你",
+                "我只喜欢你",
+                "想和你慢慢变老",
+                "你是我永远的浪漫",
+                "飞奔向你，是我唯一的方向",
+                "想把心事都说给你听",
+                "你是我写不完的情书",
+                "把温柔都给你",
+                "喜欢你这件事没有期限",
+                "愿我们一直这样甜",
+                "你是我心里的光",
+                "我爱你宝贝，不止今天",
+                "我想和你一直在一起",
+                "没小狗的日子要记得开心",
+                "你是我每天的期待",
+                "把所有温柔都留给你",
+                "你的名字是我的心事",
+                "想和你看遍日落",
+                "愿我能成为你的港湾",
+                "你是我最想拥抱的人",
+                "我把浪漫都给你",
+                "遇见你，是我一生中最美的风景",
+                "你是我最温柔的牵挂",
+                "想把世界的好都给你",
+                "你是我心里的一束光",
+                "每次想你都很甜",
+                "我的未来一定有你",
+                "和你在一起就很安心",
+                "你是我最美的答案",
+                "今天我也很想你",
+            ];
+
+            const colors = [
+                "#ff5a8a", "#ff9a3d", "#ffd166", "#8ecae6", "#b8f2e6",
+                "#cdb4db", "#a0c4ff", "#ffc6ff", "#fdffb6", "#b9fbc0",
+                "#f7b267", "#f79d65", "#f25c54", "#90be6d", "#43aa8b",
+                "#577590", "#f28482", "#84a59d", "#f6bd60", "#f6a6b2",
+                "#a7c957", "#f9c74f", "#e5989b", "#ffafcc", "#9bf6ff"
+            ];
+
+            const total = 50;
+            let created = 0;
+            const intervalMs = 350;
+
+            const timer = setInterval(() => {
+                if (created >= total) {
+                    clearInterval(timer);
+                    setTimeout(() => {
+                        overlay.classList.remove('active');
+                        overlay.innerHTML = '';
+                    }, 25000);
+                    return;
+                }
+
+                const span = document.createElement('span');
+                span.className = 'blessing-item';
+                span.textContent = phrases[created % phrases.length];
+                span.style.left = `${Math.random() * 90}%`;
+                span.style.top = `${Math.random() * 90}%`;
+                span.style.animationDuration = `${18 + Math.random() * 12}s`;
+                span.style.opacity = `${0.8 + Math.random() * 0.2}`;
+                span.style.background = colors[created % colors.length];
+                span.style.setProperty('--dx', `${(Math.random() * 120 - 60).toFixed(1)}px`);
+                span.style.setProperty('--dy', `${(Math.random() * 120 - 60).toFixed(1)}px`);
+                overlay.appendChild(span);
+                created++;
+            }, intervalMs);
+        }
+
+        /**
+         * 动画循环：持续渲染场景和更新特效
+         */
+        function animate() {
+            requestAnimationFrame(animate); // 请求下一帧
+            
+            // 更新爱心粒子动画
+            if(heartsParticles) {
+                const pos = heartsParticles.geometry.attributes.position.array;
+                // 让爱心上下浮动
+                for(let i=0; i<1500; i++) pos[i*3+1] += Math.sin(Date.now()*0.001+i)*0.03;
+                heartsParticles.geometry.attributes.position.needsUpdate = true; // 标记位置更新
+                heartsParticles.rotation.y += 0.0005; // 缓慢旋转
+            }
+            
+            // 更新流星动画
+            meteors.forEach(m => {
+                // 流星向左下方移动
+                m.mesh.position.x -= m.speed*2; 
+                m.mesh.position.y -= m.speed;
+                // 流星移出屏幕后重置
+                if(m.mesh.position.x < -100) resetMeteor(m.mesh);
+            });
+            
+            // 使用后处理渲染场景
+            composer.render();
+        }
+
+        // 启动初始化函数
+        init();
+    </script>
+</body>
+</html>
